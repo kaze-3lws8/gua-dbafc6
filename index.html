@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>照片徽章合成器</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel-bg: #1a1e27;
+    --primary: #3b82f6;
+    --text: #f8fafc;
+    --border: #2a2f3a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  body {
+    margin: 0; padding: 20px 16px; min-height: 100vh;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+
+  .controls {
+    width: 100%; max-width: 500px;
+    display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;
+  }
+  .upload-btn {
+    flex: 1; position: relative; overflow: hidden;
+    background: var(--panel-bg); border: 1px solid var(--border);
+    padding: 12px; border-radius: 10px; text-align: center;
+    font-size: 14px; cursor: pointer; transition: 0.2s;
+  }
+  .upload-btn:hover { border-color: var(--primary); }
+  .upload-btn input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+  button.primary {
+    width: 100%; max-width: 500px; padding: 15px;
+    background: var(--primary); color: #fff; font-weight: bold;
+    border: none; border-radius: 10px; font-size: 16px;
+    cursor: pointer; margin-top: 20px; transition: 0.2s;
+  }
+  button.primary:active { transform: scale(0.98); background: #2563eb; }
+
+  /* 舞台区 */
+  #stage {
+    position: relative;
+    width: 100%; max-width: 500px;
+    background: #000; border-radius: 12px;
+    border: 2px solid var(--border);
+    overflow: hidden;
+    display: flex; justify-content: center; align-items: center;
+    touch-action: none; /* 阻止浏览器默认手势 */
+  }
+  #base-img {
+    max-width: 100%; max-height: 70vh;
+    object-fit: contain;
+    display: block;
+  }
+
+  /* 徽章容器 */
+  #badge-wrapper {
+    position: absolute;
+    top: 10%; right: 10%; /* 默认右上角 */
+    width: 80px; /* 默认大小 */
+    height: 80px;
+    cursor: grab;
+    display: none;
+    transform-origin: center;
+  }
+  #badge-wrapper:active { cursor: grabbing; }
+  #badge-img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    pointer-events: none; /* 让事件穿透到 wrapper */
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.4));
+  }
+
+  /* 缩放滑块 */
+  .slider-box {
+    width: 100%; max-width: 500px;
+    margin-top: 15px; display: none;
+    align-items: center; gap: 10px;
+  }
+  .slider-box input { flex: 1; }
+  
+  .tip { font-size: 12px; color: #7d8496; margin-top: 10px; text-align: center; }
+</style>
+</head>
+<body>
+
+  <div class="controls">
+    <div class="upload-btn">
+      1. 上传底图（照片）
+      <input type="file" id="upload-base" accept="image/*">
+    </div>
+    <div class="upload-btn">
+      2. 上传徽章（透明PNG）
+      <input type="file" id="upload-badge" accept="image/*">
+    </div>
+  </div>
+
+  <!-- 核心舞台 -->
+  <div id="stage">
+    <img id="base-img" src="" style="display:none;">
+    <div id="badge-wrapper">
+      <img id="badge-img" src="">
+    </div>
+  </div>
+
+  <!-- 大小调节 -->
+  <div class="slider-box" id="slider-box">
+    <span style="font-size:12px;color:#7d8496;">徽章大小</span>
+    <input type="range" id="size-slider" min="20" max="300" value="80">
+  </div>
+
+  <button class="primary" id="btn-download" style="display:none;">保存合成图片</button>
+  
+  <div class="tip">按住徽章可拖动 · 拖动滑块调整大小</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const uploadBase = document.getElementById('upload-base');
+  const uploadBadge = document.getElementById('upload-badge');
+  const baseImg = document.getElementById('base-img');
+  const badgeWrapper = document.getElementById('badge-wrapper');
+  const badgeImg = document.getElementById('badge-img');
+  const sliderBox = document.getElementById('slider-box');
+  const sizeSlider = document.getElementById('size-slider');
+  const btnDownload = document.getElementById('btn-download');
+
+  let baseLoaded = false;
+  let badgeLoaded = false;
+
+  // 徽章拖动状态
+  let isDragging = false;
+  let startX, startY, initialLeft, initialTop;
+
+  // ========== 1. 图片上传 ==========
+  uploadBase.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      baseImg.src = event.target.result;
+      baseImg.style.display = 'block';
+      baseLoaded = true;
+      checkReady();
+    };
+    reader.readAsDataURL(file);
+  });
+
+  uploadBadge.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      badgeImg.src = event.target.result;
+      badgeWrapper.style.display = 'block';
+      badgeLoaded = true;
+      checkReady();
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function checkReady() {
+    if (baseLoaded && badgeLoaded) {
+      sliderBox.style.display = 'flex';
+      btnDownload.style.display = 'block';
+      // 初始化徽章位置到右上角
+      badgeWrapper.style.left = 'auto';
+      badgeWrapper.style.right = '10%';
+      badgeWrapper.style.top = '10%';
+    }
+  }
+
+  // ========== 2. 徽章拖动与缩放 ==========
+  // 鼠标/触摸拖动
+  badgeWrapper.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    isDragging = true;
+    
+    // 获取当前的绝对定位
+    const rect = badgeWrapper.getBoundingClientRect();
+    const stageRect = document.getElementById('stage').getBoundingClientRect();
+    
+    // 将 right 定位转为 left 定位，方便计算
+    badgeWrapper.style.right = 'auto';
+    badgeWrapper.style.left = (rect.left - stageRect.left) + 'px';
+    badgeWrapper.style.top = (rect.top - stageRect.top) + 'px';
+
+    startX = e.clientX;
+    startY = e.clientY;
+    initialLeft = parseFloat(badgeWrapper.style.left);
+    initialTop = parseFloat(badgeWrapper.style.top);
+
+    badgeWrapper.setPointerCapture(e.pointerId);
+  });
+
+  badgeWrapper.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    
+    badgeWrapper.style.left = (initialLeft + dx) + 'px';
+    badgeWrapper.style.top = (initialTop + dy) + 'px';
+  });
+
+  badgeWrapper.addEventListener('pointerup', (e) => {
+    isDragging = false;
+    badgeWrapper.releasePointerCapture(e.pointerId);
+  });
+
+  // 滑块调整大小
+  sizeSlider.addEventListener('input', (e) => {
+    const size = e.target.value;
+    badgeWrapper.style.width = size + 'px';
+    badgeWrapper.style.height = size + 'px';
+  });
+
+  // 阻止移动端双指缩放页面
+  document.getElementById('stage').addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+
+  // ========== 3. 生成并下载图片 ==========
+  btnDownload.addEventListener('click', () => {
+    // 创建一个离屏 Canvas
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // 1. 获取底图的真实宽高（原图尺寸，保证高清）
+    const baseW = baseImg.naturalWidth;
+    const baseH = baseImg.naturalHeight;
+    canvas.width = baseW;
+    canvas.height = baseH;
+
+    // 2. 将底图画到 Canvas 上
+    ctx.drawImage(baseImg, 0, 0, baseW, baseH);
+
+    // 3. 计算徽章在真实图片上的位置和大小
+    // 因为我们在预览时，徽章是相对于缩放后的底图定位的。
+    const baseRect = baseImg.getBoundingClientRect();
+    const badgeRect = badgeWrapper.getBoundingClientRect();
+
+    // 计算比例
+    const scaleX = baseW / baseRect.width;
+    const scaleY = baseH / baseRect.height;
+
+    // 徽章相对于底图的左上角坐标
+    const badgeX = (badgeRect.left - baseRect.left) * scaleX;
+    const badgeY = (badgeRect.top - baseRect.top) * scaleY;
+    
+    // 徽章在真实图片上的大小
+    const badgeW = badgeRect.width * scaleX;
+    const badgeH = badgeRect.height * scaleY;
+
+    // 4. 将徽章画到 Canvas 上
+    ctx.drawImage(badgeImg, badgeX, badgeY, badgeW, badgeH);
+
+    // 5. 导出并下载
+    // 保持原图格式（JPEG 会丢失透明背景，PNG 体积大但无损，这里用高质量 JPEG）
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `合成照片_${Date.now()}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+});
+</script>
+</body>
+</html>
