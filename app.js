@@ -9,8 +9,6 @@ const TRIGRAMS = [
   { name: "坤", nature: "地", lines: [0,0,0] },
 ];
 
-const HEXAGRAMS = [];
-
 const upperPicker = document.getElementById("upperPicker");
 const lowerPicker = document.getElementById("lowerPicker");
 const result = document.getElementById("result");
