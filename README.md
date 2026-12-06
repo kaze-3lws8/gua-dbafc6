@@ -1,7 +1,7 @@
 # 六十四卦组合器
 
-上下八卦滑动选择，组合成六十四卦，展示《周易》通行本卦辞与六爻爻辞；支持随机起卦与重置。
+上下八卦滑动选择，组合成六十四卦；展示《周易》通行本卦辞、六爻爻辞、小象传、彖传、大象传与杂卦传，并支持互卦、错卦、综卦、变卦跳转、返回、状态记忆与多爻动。
 
-开启 GitHub Pages 后，访问地址：
+访问地址：
 
-https://misay9529-dotcom.github.io/automatic-goggles/
+https://misay9529-dotcom.github.io/gua-dbafc6/
